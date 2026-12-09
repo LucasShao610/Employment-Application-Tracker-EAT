@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'" />
+  <title>EAT — Employment Application Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">🍽️</span>
+      <div>
+        <h1>EAT</h1>
+        <p class="tagline">Employment Application Tracker</p>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Search company, role, tag…" aria-label="Search applications" />
+      <select id="priorityFilter" aria-label="Filter by priority">
+        <option value="">All priorities</option>
+        <option value="high">High priority</option>
+        <option value="medium">Medium priority</option>
+        <option value="low">Low priority</option>
+      </select>
+      <button id="addBtn" class="btn primary">+ New application</button>
+      <div class="menu">
+        <button id="menuBtn" class="btn" aria-haspopup="true" aria-expanded="false">⋯</button>
+        <div id="menuList" class="menu-list" hidden>
+          <button data-action="export-json">Export backup (JSON)</button>
+          <button data-action="import-json">Import backup (JSON)</button>
+          <button data-action="export-csv">Export spreadsheet (CSV)</button>
+          <hr />
+          <button data-action="sample">Load sample data</button>
+          <button data-action="clear" class="danger">Delete all applications</button>
+        </div>
+      </div>
+      <input id="importFile" type="file" accept="application/json,.json" hidden />
+    </div>
+  </header>
+
+  <section class="stats" id="stats" aria-label="Summary"></section>
+
+  <main class="board" id="board" aria-label="Application board"></main>
+
+  <!-- Add / edit dialog -->
+  <dialog id="editor" aria-labelledby="editorTitle">
+    <form id="editorForm" method="dialog">
+      <header class="dialog-head">
+        <h2 id="editorTitle">New application</h2>
+        <button type="button" class="icon-btn" data-close aria-label="Close">✕</button>
+      </header>
+
+      <div class="dialog-body">
+        <div class="grid">
+          <label>Company *
+            <input name="company" required autocomplete="off" maxlength="200" />
+          </label>
+          <label>Role *
+            <input name="role" required autocomplete="off" maxlength="200" />
+          </label>
+          <label>Status
+            <select name="status" id="statusSelect"></select>
+          </label>
+          <label>Priority
+            <select name="priority">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+            </select>
+          </label>
+          <label>Location
+            <input name="location" placeholder="Remote, Seattle, Hybrid…" />
+          </label>
+          <label>Salary range
+            <input name="salary" placeholder="$120k–$140k" />
+          </label>
+          <label class="span-2">Job posting URL
+            <input name="url" type="url" placeholder="https://…" />
+          </label>
+          <label>Date applied
+            <input name="appliedDate" type="date" />
+          </label>
+          <label>Follow up by
+            <input name="followUpDate" type="date" />
+          </label>
+          <label>Deadline
+            <input name="deadline" type="date" />
+          </label>
+          <label>Contact / recruiter
+            <input name="contact" placeholder="Name, email" />
+          </label>
+          <label class="span-2">Tags <small>(comma separated)</small>
+            <input name="tags" placeholder="frontend, referral, startup" />
+          </label>
+        </div>
+
+        <fieldset class="checklist">
+          <legend>Application checklist</legend>
+          <div id="checklistItems"></div>
+        </fieldset>
+
+        <label>Notes
+          <textarea name="notes" rows="4" placeholder="Interview prep, questions to ask, impressions…"></textarea>
+        </label>
+
+        <div id="historyWrap" class="history" hidden>
+          <h3>Timeline</h3>
+          <ol id="historyList"></ol>
+        </div>
+      </div>
+
+      <footer class="dialog-foot">
+        <button type="button" id="deleteBtn" class="btn danger" hidden>Delete</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
