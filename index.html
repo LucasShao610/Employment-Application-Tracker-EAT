@@ -1,8 +1,16 @@
 <!DOCTYPE html>
+<!--
+  EAT — Employment Application Tracker
+  This file is only the page's skeleton: the toolbar, empty containers for the
+  stats and the board, and the edit dialog. app.js fills the containers in and
+  wires up every button. Elements app.js needs are found by their id="...".
+-->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- Content Security Policy: only allow scripts/styles/images from this site
+       (no inline <script>, no third-party code). Defence in depth against XSS. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'" />
   <title>EAT — Employment Application Tracker</title>
   <link rel="stylesheet" href="styles.css" />
@@ -17,6 +25,7 @@
       </div>
     </div>
 
+    <!-- Toolbar: search + priority filter redraw the board as you type/choose. -->
     <div class="toolbar">
       <input id="search" type="search" placeholder="Search company, role, tag…" aria-label="Search applications" />
       <select id="priorityFilter" aria-label="Filter by priority">
@@ -26,6 +35,8 @@
         <option value="low">Low priority</option>
       </select>
       <button id="addBtn" class="btn primary">+ New application</button>
+      <!-- The ⋯ menu. Each item's data-action="..." tells app.js what to do.
+           `hidden` keeps the list closed until the ⋯ button toggles it. -->
       <div class="menu">
         <button id="menuBtn" class="btn" aria-haspopup="true" aria-expanded="false">⋯</button>
         <div id="menuList" class="menu-list" hidden>
@@ -37,15 +48,18 @@
           <button data-action="clear" class="danger">Delete all applications</button>
         </div>
       </div>
+      <!-- Hidden file picker; "Import backup" clicks it from code. -->
       <input id="importFile" type="file" accept="application/json,.json" hidden />
     </div>
   </header>
 
+  <!-- Empty on purpose: renderStats() and render() in app.js draw these. -->
   <section class="stats" id="stats" aria-label="Summary"></section>
 
   <main class="board" id="board" aria-label="Application board"></main>
 
-  <!-- Add / edit dialog -->
+  <!-- Add / edit dialog. One <dialog> is reused for both; openEditor() in app.js
+       fills it in. The `name` of each input matches a field of an application. -->
   <dialog id="editor" aria-labelledby="editorTitle">
     <form id="editorForm" method="dialog">
       <header class="dialog-head">
@@ -99,6 +113,7 @@
 
         <fieldset class="checklist">
           <legend>Application checklist</legend>
+          <!-- Checkboxes are generated from CHECKLIST in app.js. -->
           <div id="checklistItems"></div>
         </fieldset>
 
@@ -106,6 +121,7 @@
           <textarea name="notes" rows="4" placeholder="Interview prep, questions to ask, impressions…"></textarea>
         </label>
 
+        <!-- Status timeline; only shown when editing an existing application. -->
         <div id="historyWrap" class="history" hidden>
           <h3>Timeline</h3>
           <ol id="historyList"></ol>
@@ -121,8 +137,10 @@
     </form>
   </dialog>
 
+  <!-- Pop-up message bar. aria-live="polite" makes screen readers announce new messages. -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
+  <!-- Loaded last, so every element above already exists when the script runs. -->
   <script src="app.js"></script>
 </body>
 </html>
