@@ -2,6 +2,8 @@
 
 A Kanban board for job applications. No dependencies, no build step, no account.
 
+See TECH_STACK.md for explanations of why it was built this way.
+
 ## Getting started
 
 ### 1. Download the code
