@@ -52,6 +52,7 @@
   const COLUMN_BY_ID = Object.assign(Object.create(null), Object.fromEntries(COLUMNS.map((c) => [c.id, c])));
   const PRIORITIES = ["low", "medium", "high"];
   const MAX_IMPORT_BYTES = 5 * 1024 * 1024; // refuse backup files over 5 MB
+  const MAX_APPS = 5000; // refuse lists longer than this (a tiny file can hold millions of "{}" entries)
 
   // The per-application checklist shown in the edit dialog. Each application
   // stores { research: true, resume: false, ... } keyed by these ids, and the
@@ -83,11 +84,17 @@
   //   }
   let apps = []; // filled by load() at the very bottom, once every helper below is defined
   let editingId = null; // id of the application open in the edit dialog (null = creating a new one)
-  const undoStack = []; // recently deleted applications, so "Undo" can put them back
+  let editingStatus = null; // the status the dialog showed when it opened (to tell if the user changed it)
+  // Deleted applications, so the toast's "Undo" can put them back. Each toast
+  // replaces the previous one, so in practice only the latest deletion can be undone.
+  const undoStack = [];
 
   // ---------- Persistence (localStorage) ----------
 
-  /** Read the saved applications. Never throws: a broken save gives an empty board. */
+  /**
+   * Read the saved applications. Never throws: returns the list, or null if
+   * the saved data could not be read (the caller decides what to do then).
+   */
   function load() {
     let raw = null;
     try {
@@ -95,9 +102,11 @@
       return raw ? normalizeAll(JSON.parse(raw)) : [];
     } catch (err) {
       // Keep the unreadable data aside so a later save() can't silently destroy it.
+      // Only one copy is kept, so repeated failures can't fill up storage.
       console.error("Could not read saved applications", err);
-      try { if (raw) localStorage.setItem(`${STORAGE_KEY}.unreadable-${Date.now()}`, raw); } catch { /* ignore */ }
-      return [];
+      const backupKey = `${STORAGE_KEY}.unreadable`;
+      try { if (raw && localStorage.getItem(backupKey) === null) localStorage.setItem(backupKey, raw); } catch { /* ignore */ }
+      return null;
     }
   }
 
@@ -125,6 +134,7 @@
   /** Turn any parsed JSON into a clean, de-duplicated list of applications. */
   function normalizeAll(data) {
     if (!Array.isArray(data)) throw new Error("Expected a JSON array of applications");
+    if (data.length > MAX_APPS) throw new Error(`Too many applications (the limit is ${MAX_APPS})`);
     const seen = new Set(); // ids used so far, to catch duplicates
     const out = [];
     for (const item of data) {
@@ -139,11 +149,16 @@
 
   // Small "coerce or fall back" helpers used by normalize():
   //  str      -> trimmed text, cut to `max` characters; anything that isn't text or a number becomes ""
-  //  isoDate  -> a valid "YYYY-MM-DD" date (what <input type="date"> produces), otherwise ""
+  //  isoDate  -> a real "YYYY-MM-DD" date (what <input type="date"> produces), otherwise "".
+  //              The round trip rejects dates like 2026-02-31, which Date.parse would roll over to March 3.
   //  isoTime  -> a parseable timestamp, otherwise `fallback`
   //  isStatus -> true only for real column ids (hasOwn ignores inherited keys)
   const str = (v, max = 5000) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, max) : "");
-  const isoDate = (v) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v)) ? v : "");
+  const isoDate = (v) => {
+    if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return "";
+    const d = new Date(`${v}T00:00:00Z`);
+    return !isNaN(d) && d.toISOString().slice(0, 10) === v ? v : "";
+  };
   const isoTime = (v, fallback) => (typeof v === "string" && !isNaN(Date.parse(v)) ? v : fallback);
   const isStatus = (s) => typeof s === "string" && Object.hasOwn(COLUMN_BY_ID, s);
 
@@ -320,11 +335,9 @@
 
     board.innerHTML = COLUMNS.map((col) => {
       const items = visible.filter((a) => a.status === col.id); // keeps `apps` order
-      // `--col-color` is a CSS custom property: setting it on the column lets
-      // styles.css color the top border, cards and progress bars per column.
       // data-status / data-dropzone / data-add are read back by the event handlers below.
       return `
-        <section class="column" data-status="${col.id}" style="--col-color:${col.color}" aria-label="${esc(col.title)}">
+        <section class="column" data-status="${col.id}" aria-label="${esc(col.title)}">
           <div class="column-head">
             <h2>${esc(col.title)}</h2>
             <span class="count">${items.length}</span>
@@ -339,6 +352,13 @@
         </section>`;
     }).join("");
     board.querySelectorAll(".column-body").forEach((b) => { b.scrollTop = scroll[b.dataset.dropzone] || 0; });
+
+    // Styles are set through JavaScript (element.style) rather than style="..."
+    // in the HTML, so the Content-Security-Policy can forbid inline styles.
+    // `--col-color` is a CSS custom property: setting it on the column lets
+    // styles.css color the top border, its cards and progress bars (cards inherit it).
+    board.querySelectorAll(".column").forEach((c) => c.style.setProperty("--col-color", COLUMN_BY_ID[c.dataset.status].color));
+    board.querySelectorAll(".progress-bar span").forEach((s) => { s.style.width = `${Number(s.dataset.pct)}%`; });
   }
 
   /** HTML for one card. Every user-provided value is passed through esc(). */
@@ -374,7 +394,7 @@
     // `a.priority` is safe to insert unescaped because normalize() only allows low/medium/high.
     return `
       <article class="card" draggable="true" tabindex="0" data-id="${esc(a.id)}"
-        style="--col-color:${col.color}" aria-label="${esc(a.company)}, ${esc(a.role)}">
+        aria-label="${esc(a.company)}, ${esc(a.role)}">
         <div class="card-top">
           <div class="company">${esc(a.company)}</div>
           <span class="prio ${a.priority}">${a.priority}</span>
@@ -383,7 +403,7 @@
         ${meta.length ? `<div class="meta">${meta.map((m) => `<span>${m}</span>`).join("")}</div>` : ""}
         ${a.tags.length ? `<div class="tags">${a.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>` : ""}
         <div class="progress" title="Checklist: ${done} of ${CHECKLIST.length}">
-          <div class="progress-bar"><span style="width:${pct}%"></span></div>
+          <div class="progress-bar"><span data-pct="${pct}"></span></div>
           <span>${done}/${CHECKLIST.length}</span>
         </div>
         <div class="card-actions">
@@ -527,6 +547,8 @@
   function placeApp(id, status, beforeId = null) {
     const from = apps.findIndex((a) => a.id === id);
     if (from < 0) return null;
+    // Dropped "before itself": keep its place by aiming at the card that follows it instead.
+    if (beforeId === id) beforeId = apps[from + 1]?.status === status ? apps[from + 1].id : null;
     // Take the app out of the array first, so the indexes below are computed
     // without it (otherwise they'd be off by one when moving down the list).
     const [app] = apps.splice(from, 1);
@@ -547,8 +569,9 @@
     const prevStatus = apps.find((a) => a.id === id)?.status;
     const app = placeApp(id, status, beforeId);
     if (!app) return;
-    save();
+    const saved = save();
     render();
+    if (!saved) return; // keep save()'s "Could not save" message on screen
     if (prevStatus !== status) {
       toast(`Moved ${app.company} to ${COLUMN_BY_ID[status].title}`);
       if (status === "offer") celebrate();
@@ -630,6 +653,9 @@
     editingId = id;
     const app = id ? apps.find((a) => a.id === id) : null;
     form.reset(); // clear whatever the previous use of the dialog left behind
+    // reset() doesn't clear errors set with setCustomValidity, so clear those too.
+    form.elements.company.setCustomValidity("");
+    form.elements.role.setCustomValidity("");
     $("#editorTitle").textContent = app ? `${app.company} — ${app.role}` : "New application";
     $("#deleteBtn").hidden = !app;
 
@@ -640,6 +666,7 @@
       "appliedDate", "followUpDate", "deadline", "contact", "notes"]) {
       form.elements[name].value = v[name] || (name === "priority" ? "medium" : "");
     }
+    editingStatus = v.status;
     form.elements.tags.value = (v.tags || []).join(", ");
     for (const c of CHECKLIST) form.elements[`check_${c.id}`].checked = !!v.checklist[c.id];
 
@@ -700,7 +727,9 @@
         toast("That application no longer exists (it was deleted elsewhere)");
         return;
       }
-      const statusChanged = app.status !== status;
+      // Only move the card if the user picked a new status in this dialog. If another
+      // tab moved it meanwhile and the select was left alone, keep the newer status.
+      const statusChanged = status !== editingStatus && app.status !== status;
       // Run through normalize so typed values get the same limits as imported ones.
       Object.assign(app, normalize({ ...app, ...fields }), { updatedAt: new Date().toISOString() });
       if (statusChanged) {
@@ -719,6 +748,7 @@
       toast(`Added ${app.company}`);
     }
     // The standard loop: data changed -> save -> redraw.
+    // (If save() fails, its "Could not save" message replaces the toast above.)
     save();
     dialog.close();
     render();
@@ -753,8 +783,9 @@
     const entry = { app, idx };
     undoStack.push(entry);
     if (undoStack.length > 20) undoStack.shift(); // keep only the 20 most recent deletions
-    save();
+    const saved = save();
     render();
+    if (!saved) return; // keep save()'s "Could not save" message on screen
     // The arrow function below is a closure: it still has access to `app` and
     // `entry` when Undo is clicked later, after deleteApp() has returned.
     toast(`Deleted ${app.company}`, "Undo", () => {
@@ -916,9 +947,9 @@
       return normalize({ ...s, history });
     });
     apps.push(...sample);
-    save();
+    const saved = save();
     render();
-    toast(`Added ${sample.length} sample applications`);
+    if (saved) toast(`Added ${sample.length} sample applications`);
   }
 
   // ---------- Toast & confetti ----------
@@ -968,7 +999,9 @@
   // writes to localStorage. Reloading `apps` keeps every open tab showing the same board.
   window.addEventListener("storage", (e) => {
     if (e.key !== STORAGE_KEY) return;
-    apps = load();
+    const fresh = load();
+    if (!fresh) return; // the other tab wrote something unreadable: keep showing what we have
+    apps = fresh;
     if (dialog.open && editingId && !apps.some((a) => a.id === editingId)) {
       dialog.close();
       toast("This application was deleted in another tab");
@@ -980,6 +1013,6 @@
   // Load saved data and draw the board for the first time. This sits at the
   // bottom because `const` helpers like str() above can't be used before the
   // line that defines them has run.
-  apps = load();
+  apps = load() || []; // unreadable data was set aside by load(); start with an empty board
   render();
 })();

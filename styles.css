@@ -5,8 +5,8 @@
  * one place. Dark mode simply redefines the same variables (see the
  * prefers-color-scheme block), which follows the operating system's setting.
  *
- * Per-column colors: app.js sets style="--col-color: ..." on each column and
- * card, and rules below use var(--col-color) for borders and progress bars.
+ * Per-column colors: app.js sets the --col-color property on each column
+ * (cards inherit it), and rules below use var(--col-color) for borders and progress bars.
  */
 :root {
   --bg: #f4f5f7;
