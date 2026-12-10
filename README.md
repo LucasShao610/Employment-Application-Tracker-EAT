@@ -50,3 +50,4 @@ Your data is saved in the browser's `localStorage` on this machine and is never 
 - `styles.css`: styles, with light and dark themes
 - `app.js`: all app logic
 - `server.js` (optional): run `node server.js` and open http://127.0.0.1:5173. It serves only the three app files, listens on this machine only, and sends a strict Content-Security-Policy.
+- `TECH_STACK.md`: the tech stack, why each piece was chosen, and its trade-offs
